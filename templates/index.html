@@ -1,0 +1,430 @@
+<!DOCTYPE html>
+<html lang="id">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>AdaBoost 10 Weak Learners - Prediksi Customer Churn</title>
+    <script src="https://cdn.tailwindcss.com"></script>
+    <script src="https://cdn.jsdelivr.net/npm/chart.js"></script>
+</head>
+<body class="bg-slate-100 text-slate-800 font-sans">
+
+    <!-- Navbar -->
+    <header class="bg-slate-900 text-white shadow-md">
+        <div class="max-w-7xl mx-auto px-6 py-4 flex flex-col sm:flex-row sm:items-center sm:justify-between gap-2">
+            <div>
+                <h1 class="text-xl font-bold tracking-tight">Pipeline AdaBoost (10 Weak Learners)</h1>
+                <p class="text-xs text-slate-300">Prediksi Customer Churn dengan 4-Fold Cross-Validation & Evaluasi Holdout</p>
+            </div>
+            <span class="inline-flex items-center px-3 py-1 rounded-full text-xs font-medium bg-emerald-500/20 text-emerald-300 border border-emerald-500/30">
+                Dataset: 20 Sampel (16 CV + 4 Holdout)
+            </span>
+        </div>
+    </header>
+
+    <main class="max-w-7xl mx-auto px-6 py-8 space-y-8">
+
+        <!-- Section 1: Form Prediksi & Hasil Voting -->
+        <div class="grid grid-cols-1 lg:grid-cols-12 gap-6">
+            <!-- Form Input Pelanggan -->
+            <div class="lg:col-span-5 bg-white rounded-xl shadow-sm border border-slate-200 p-6">
+                <h2 class="text-lg font-bold text-slate-800 mb-1">Simulasi Prediksi Pelanggan Baru</h2>
+                <p class="text-xs text-slate-500 mb-5">Input otomatis dinormalisasi menggunakan Min-Max dataset training.</p>
+
+                <form method="POST" class="space-y-4 text-sm">
+                    <div>
+                        <label class="block font-medium text-slate-700 mb-1">1. Customer ID</label>
+                        <input type="text" name="cust_id" value="{{ form_values.cust_id }}" required
+                               class="w-full rounded-lg border border-slate-300 px-3 py-2 focus:outline-none focus:ring-2 focus:ring-blue-500">
+                    </div>
+
+                    <div class="grid grid-cols-2 gap-3">
+                        <div>
+                            <label class="block font-medium text-slate-700 mb-1">2. Gender</label>
+                            <select name="gender" class="w-full rounded-lg border border-slate-300 px-3 py-2">
+                                <option value="0" {% if form_values.gender == 0 %}selected{% endif %}>0 - Female</option>
+                                <option value="1" {% if form_values.gender == 1 %}selected{% endif %}>1 - Male</option>
+                            </select>
+                        </div>
+                        <div>
+                            <label class="block font-medium text-slate-700 mb-1">3. Tenure (Bulan)</label>
+                            <input type="number" step="any" name="tenure" value="{{ form_values.tenure }}" required
+                                   class="w-full rounded-lg border border-slate-300 px-3 py-2">
+                        </div>
+                    </div>
+
+                    <div class="grid grid-cols-2 gap-3">
+                        <div>
+                            <label class="block font-medium text-slate-700 mb-1">4. Internet Service</label>
+                            <select name="internet" class="w-full rounded-lg border border-slate-300 px-3 py-2">
+                                <option value="0" {% if form_values.internet == 0 %}selected{% endif %}>0 - No</option>
+                                <option value="1" {% if form_values.internet == 1 %}selected{% endif %}>1 - DSL</option>
+                                <option value="2" {% if form_values.internet == 2 %}selected{% endif %}>2 - Fiber optic</option>
+                            </select>
+                        </div>
+                        <div>
+                            <label class="block font-medium text-slate-700 mb-1">5. Contract</label>
+                            <select name="contract" class="w-full rounded-lg border border-slate-300 px-3 py-2">
+                                <option value="0" {% if form_values.contract == 0 %}selected{% endif %}>0 - Month-to-month</option>
+                                <option value="1" {% if form_values.contract == 1 %}selected{% endif %}>1 - One year</option>
+                                <option value="2" {% if form_values.contract == 2 %}selected{% endif %}>2 - Two year</option>
+                            </select>
+                        </div>
+                    </div>
+
+                    <div>
+                        <label class="block font-medium text-slate-700 mb-1">6. Payment Method</label>
+                        <select name="payment" class="w-full rounded-lg border border-slate-300 px-3 py-2">
+                            <option value="0" {% if form_values.payment == 0 %}selected{% endif %}>0 - Electronic check</option>
+                            <option value="1" {% if form_values.payment == 1 %}selected{% endif %}>1 - Mailed check</option>
+                            <option value="2" {% if form_values.payment == 2 %}selected{% endif %}>2 - Bank transfer (automatic)</option>
+                            <option value="3" {% if form_values.payment == 3 %}selected{% endif %}>3 - Credit card (automatic)</option>
+                        </select>
+                    </div>
+
+                    <div class="grid grid-cols-2 gap-3">
+                        <div>
+                            <label class="block font-medium text-slate-700 mb-1">7. Monthly Charges</label>
+                            <input type="number" step="any" name="monthly" value="{{ form_values.monthly }}" required
+                                   class="w-full rounded-lg border border-slate-300 px-3 py-2">
+                        </div>
+                        <div>
+                            <label class="block font-medium text-slate-700 mb-1">8. Total Charges</label>
+                            <input type="number" step="any" name="total" value="{{ form_values.total }}" required
+                                   class="w-full rounded-lg border border-slate-300 px-3 py-2">
+                        </div>
+                    </div>
+
+                    <div class="grid grid-cols-3 gap-2">
+                        <div>
+                            <label class="block font-medium text-slate-700 mb-1 text-xs">9. Senior Citizen</label>
+                            <select name="senior" class="w-full rounded-lg border border-slate-300 px-2 py-2 text-xs">
+                                <option value="0" {% if form_values.senior == 0 %}selected{% endif %}>0 - Tidak</option>
+                                <option value="1" {% if form_values.senior == 1 %}selected{% endif %}>1 - Ya</option>
+                            </select>
+                        </div>
+                        <div>
+                            <label class="block font-medium text-slate-700 mb-1 text-xs">10. Online Security</label>
+                            <select name="security" class="w-full rounded-lg border border-slate-300 px-2 py-2 text-xs">
+                                <option value="0" {% if form_values.security == 0 %}selected{% endif %}>0 - No</option>
+                                <option value="1" {% if form_values.security == 1 %}selected{% endif %}>1 - Yes</option>
+                            </select>
+                        </div>
+                        <div>
+                            <label class="block font-medium text-slate-700 mb-1 text-xs">11. Multiple Lines</label>
+                            <select name="multiple" class="w-full rounded-lg border border-slate-300 px-2 py-2 text-xs">
+                                <option value="0" {% if form_values.multiple == 0 %}selected{% endif %}>0 - No</option>
+                                <option value="1" {% if form_values.multiple == 1 %}selected{% endif %}>1 - Yes</option>
+                            </select>
+                        </div>
+                    </div>
+
+                    <button type="submit"
+                            class="w-full bg-blue-600 hover:bg-blue-700 text-white font-semibold py-2.5 rounded-lg shadow transition">
+                        Hitung Prediksi Churn
+                    </button>
+                </form>
+            </div>
+
+            <!-- Panel Hasil Prediksi -->
+            <div class="lg:col-span-7 bg-white rounded-xl shadow-sm border border-slate-200 p-6 flex flex-col justify-between">
+                {% if hasil_prediksi %}
+                    <div>
+                        <div class="flex items-center justify-between border-b border-slate-200 pb-4 mb-4">
+                            <div>
+                                <span class="text-xs uppercase tracking-wider text-slate-400 font-semibold">Hasil Evaluasi Pelanggan</span>
+                                <h3 class="text-xl font-bold text-slate-800">{{ hasil_prediksi.cust_id }}</h3>
+                            </div>
+                            <div class="text-right">
+                                <span class="inline-block px-4 py-1.5 rounded-lg text-sm font-bold
+                                    {% if hasil_prediksi.is_churn %} bg-red-100 text-red-700 border border-red-300
+                                    {% else %} bg-emerald-100 text-emerald-700 border border-emerald-300 {% endif %}">
+                                    {{ hasil_prediksi.kode }} &rarr; {{ hasil_prediksi.status }}
+                                </span>
+                                <p class="text-xs text-slate-500 mt-1">Total Skor Voting: <strong>{{ hasil_prediksi.skor_total }}</strong></p>
+                            </div>
+                        </div>
+
+                        <!-- Grafik Kontribusi Voting -->
+                        <div class="h-64 mb-4">
+                            <canvas id="chartVotingUser"></canvas>
+                        </div>
+
+                        <!-- Rincian Vote per Pakar -->
+                        <div class="overflow-x-auto max-h-48 border border-slate-200 rounded-lg">
+                            <table class="min-w-full text-xs text-left">
+                                <thead class="bg-slate-50 text-slate-600 font-semibold sticky top-0">
+                                    <tr>
+                                        <th class="px-3 py-2">Pakar</th>
+                                        <th class="px-3 py-2">Aturan</th>
+                                        <th class="px-3 py-2">Nilai</th>
+                                        <th class="px-3 py-2">Tebakan</th>
+                                        <th class="px-3 py-2 text-right">Kontribusi</th>
+                                    </tr>
+                                </thead>
+                                <tbody class="divide-y divide-slate-100">
+                                    {% for item in hasil_prediksi.detail_vote %}
+                                    <tr>
+                                        <td class="px-3 py-1.5 font-medium">{{ item.pakar }}</td>
+                                        <td class="px-3 py-1.5 text-slate-500">{{ item.aturan }}</td>
+                                        <td class="px-3 py-1.5 font-mono">{{ item.nilai_input }}</td>
+                                        <td class="px-3 py-1.5">{{ item.tebakan }}</td>
+                                        <td class="px-3 py-1.5 text-right font-mono font-semibold
+                                            {% if item.skor > 0 %} text-red-600 {% else %} text-blue-600 {% endif %}">
+                                            {{ "%+.4f"|format(item.skor) }}
+                                        </td>
+                                    </tr>
+                                    {% endfor %}
+                                </tbody>
+                            </table>
+                        </div>
+                    </div>
+                {% else %}
+                    <div class="h-full flex flex-col items-center justify-center text-center py-12 px-4">
+                        <div class="w-14 h-14 rounded-full bg-blue-50 text-blue-600 flex items-center justify-center mb-3 text-2xl font-bold">
+                            ?
+                        </div>
+                        <h3 class="text-base font-bold text-slate-700">Belum Ada Simulasi Pelanggan</h3>
+                        <p class="text-sm text-slate-500 max-w-md mt-1">
+                            Isi data pelanggan pada formulir di sebelah kiri lalu klik <strong>Hitung Prediksi Churn</strong> untuk melihat hasil voting dari 10 Weak Learners.
+                        </p>
+                        <div class="mt-6 bg-slate-50 border border-slate-200 rounded-lg p-3 text-xs text-slate-600 text-left">
+                            <p class="font-semibold mb-1">Parameter Min-Max Scaling Dataset:</p>
+                            <ul class="space-y-0.5 font-mono">
+                                <li>tenure         : min = {{ batas_minmax.tenure[0] }}, max = {{ batas_minmax.tenure[1] }}</li>
+                                <li>MonthlyCharges : min = {{ batas_minmax.MonthlyCharges[0] }}, max = {{ batas_minmax.MonthlyCharges[1] }}</li>
+                                <li>TotalCharges   : min = {{ batas_minmax.TotalCharges[0] }}, max = {{ batas_minmax.TotalCharges[1] }}</li>
+                            </ul>
+                        </div>
+                    </div>
+                {% endif %}
+            </div>
+        </div>
+
+        <!-- Section 2: Visualisasi Grafik Training & Evaluasi -->
+        <div class="grid grid-cols-1 lg:grid-cols-2 gap-6">
+            <div class="bg-white rounded-xl shadow-sm border border-slate-200 p-6">
+                <h3 class="text-base font-bold text-slate-800 mb-3">Bobot Keahlian Rata-Rata (Avg Alpha)</h3>
+                <div class="h-72">
+                    <canvas id="chartAlpha"></canvas>
+                </div>
+            </div>
+
+            <div class="bg-white rounded-xl shadow-sm border border-slate-200 p-6">
+                <h3 class="text-base font-bold text-slate-800 mb-3">Perbandingan Akurasi 4-Fold CV & Holdout</h3>
+                <div class="h-72">
+                    <canvas id="chartAkurasi"></canvas>
+                </div>
+            </div>
+        </div>
+
+        <!-- Section 3: Tabel Rekap Alpha & Tabel Evaluasi -->
+        <div class="grid grid-cols-1 lg:grid-cols-12 gap-6">
+            <!-- Tabel 10 Weak Learners -->
+            <div class="lg:col-span-8 bg-white rounded-xl shadow-sm border border-slate-200 p-6">
+                <h3 class="text-base font-bold text-slate-800 mb-3">1. Rekap Bobot Alpha (10 Weak Learners)</h3>
+                <div class="overflow-x-auto">
+                    <table class="min-w-full text-xs text-left border border-slate-200">
+                        <thead class="bg-slate-800 text-white">
+                            <tr>
+                                <th class="px-3 py-2">Pakar</th>
+                                <th class="px-3 py-2">Fitur</th>
+                                <th class="px-3 py-2 text-right">Fold 1</th>
+                                <th class="px-3 py-2 text-right">Fold 2</th>
+                                <th class="px-3 py-2 text-right">Fold 3</th>
+                                <th class="px-3 py-2 text-right">Fold 4</th>
+                                <th class="px-3 py-2 text-right bg-slate-700">Avg Alpha</th>
+                            </tr>
+                        </thead>
+                        <tbody class="divide-y divide-slate-200 font-mono">
+                            {% for row in tabel_alpha %}
+                            <tr class="hover:bg-slate-50">
+                                <td class="px-3 py-2 font-bold font-sans">{{ row.pakar }}</td>
+                                <td class="px-3 py-2 font-sans">{{ row.fitur }}</td>
+                                <td class="px-3 py-2 text-right">{{ "%.4f"|format(row.fold_1) }}</td>
+                                <td class="px-3 py-2 text-right">{{ "%.4f"|format(row.fold_2) }}</td>
+                                <td class="px-3 py-2 text-right">{{ "%.4f"|format(row.fold_3) }}</td>
+                                <td class="px-3 py-2 text-right">{{ "%.4f"|format(row.fold_4) }}</td>
+                                <td class="px-3 py-2 text-right font-bold {% if row.avg_alpha >= 0 %} text-emerald-600 {% else %} text-red-600 {% endif %}">
+                                    {{ "%.4f"|format(row.avg_alpha) }}
+                                </td>
+                            </tr>
+                            {% endfor %}
+                        </tbody>
+                    </table>
+                </div>
+            </div>
+
+            <!-- Tabel Evaluasi CV & Holdout -->
+            <div class="lg:col-span-4 bg-white rounded-xl shadow-sm border border-slate-200 p-6">
+                <h3 class="text-base font-bold text-slate-800 mb-3">2. Rekap Akurasi Evaluasi</h3>
+                <div class="overflow-x-auto">
+                    <table class="min-w-full text-xs text-left border border-slate-200">
+                        <thead class="bg-slate-800 text-white">
+                            <tr>
+                                <th class="px-3 py-2">Tahap</th>
+                                <th class="px-3 py-2 text-center">Sampel</th>
+                                <th class="px-3 py-2 text-center">Benar</th>
+                                <th class="px-3 py-2 text-center">Salah</th>
+                                <th class="px-3 py-2 text-right">Akurasi</th>
+                            </tr>
+                        </thead>
+                        <tbody class="divide-y divide-slate-200">
+                            {% for ev in tabel_evaluasi %}
+                            <tr class="{% if 'Rata-Rata' in ev.Tahap or 'Holdout' in ev.Tahap %} bg-amber-50 font-bold {% endif %}">
+                                <td class="px-3 py-2">{{ ev.Tahap }}</td>
+                                <td class="px-3 py-2 text-center">{{ ev.Sampel }}</td>
+                                <td class="px-3 py-2 text-center text-emerald-600">{{ ev.Benar }}</td>
+                                <td class="px-3 py-2 text-center text-red-600">{{ ev.Salah }}</td>
+                                <td class="px-3 py-2 text-right font-mono">{{ "%.1f"|format(ev.Akurasi) }}%</td>
+                            </tr>
+                            {% endfor %}
+                        </tbody>
+                    </table>
+                </div>
+            </div>
+        </div>
+
+        <!-- Section 4: Dataset Mentah -->
+        <div class="bg-white rounded-xl shadow-sm border border-slate-200 p-6">
+            <h3 class="text-base font-bold text-slate-800 mb-3">3. Dataset Mentah (Sheet: 1_Data_Mentah)</h3>
+            <div class="overflow-x-auto max-h-80 border border-slate-200 rounded-lg">
+                <table class="min-w-full text-xs text-left">
+                    <thead class="bg-slate-100 text-slate-700 sticky top-0">
+                        <tr>
+                            <th class="px-3 py-2">No</th>
+                            <th class="px-3 py-2">CustomerID</th>
+                            <th class="px-3 py-2">Gender</th>
+                            <th class="px-3 py-2">Tenure</th>
+                            <th class="px-3 py-2">Internet</th>
+                            <th class="px-3 py-2">Contract</th>
+                            <th class="px-3 py-2">Payment</th>
+                            <th class="px-3 py-2">Monthly</th>
+                            <th class="px-3 py-2">Total</th>
+                            <th class="px-3 py-2">Senior</th>
+                            <th class="px-3 py-2">Security</th>
+                            <th class="px-3 py-2">Multiple</th>
+                            <th class="px-3 py-2">Churn</th>
+                        </tr>
+                    </thead>
+                    <tbody class="divide-y divide-slate-100">
+                        {% for row in dataset_preview %}
+                        <tr class="{% if loop.index > 16 %} bg-purple-50/60 {% endif %}">
+                            <td class="px-3 py-1.5 text-slate-400">{{ loop.index }}</td>
+                            <td class="px-3 py-1.5 font-mono">{{ row.customerID }}</td>
+                            <td class="px-3 py-1.5">{{ row.gender }}</td>
+                            <td class="px-3 py-1.5">{{ row.tenure }}</td>
+                            <td class="px-3 py-1.5">{{ row.InternetService }}</td>
+                            <td class="px-3 py-1.5">{{ row.Contract }}</td>
+                            <td class="px-3 py-1.5">{{ row.PaymentMethod }}</td>
+                            <td class="px-3 py-1.5">{{ row.MonthlyCharges }}</td>
+                            <td class="px-3 py-1.5">{{ row.TotalCharges }}</td>
+                            <td class="px-3 py-1.5">{{ row.SeniorCitizen }}</td>
+                            <td class="px-3 py-1.5">{{ row.OnlineSecurity }}</td>
+                            <td class="px-3 py-1.5">{{ row.MultipleLines }}</td>
+                            <td class="px-3 py-1.5 font-bold {% if row.Churn == 'Yes' %} text-red-600 {% else %} text-emerald-600 {% endif %}">
+                                {{ row.Churn }}
+                            </td>
+                        </tr>
+                        {% endfor %}
+                    </tbody>
+                </table>
+            </div>
+            <p class="text-xs text-slate-400 mt-2">* Baris 1–16 digunakan untuk 4-Fold Cross-Validation; baris 17–20 (berlatar ungu tipis) digunakan untuk Holdout Akhir.</p>
+        </div>
+
+    </main>
+
+    <!-- Script Chart.js -->
+    <!-- Simpan data Jinja2 sebagai JSON murni agar bebas error linter VS Code -->
+    <script id="data-chart" type="application/json">
+        {
+            "tabelAlpha": {{ tabel_alpha | tojson }},
+            "tabelEvaluasi": {{ tabel_evaluasi | tojson }},
+            "hasilPrediksi": {{ (hasil_prediksi if hasil_prediksi else None) | tojson }}
+        }
+    </script>
+
+    <!-- Script Chart.js (100% JavaScript murni) -->
+    <script>
+        const rawData = JSON.parse(document.getElementById('data-chart').textContent);
+        const tabelAlpha = rawData.tabelAlpha;
+        const tabelEvaluasi = rawData.tabelEvaluasi;
+        const hasilPrediksi = rawData.hasilPrediksi;
+
+        // 1. Chart Avg Alpha
+        new Chart(document.getElementById('chartAlpha'), {
+            type: 'bar',
+            data: {
+                labels: tabelAlpha.map(d => `${d.pakar} (${d.fitur})`),
+                datasets: [{
+                    label: 'Avg Alpha',
+                    data: tabelAlpha.map(d => d.avg_alpha),
+                    backgroundColor: tabelAlpha.map(d => d.avg_alpha >= 0 ? 'rgba(16, 185, 129, 0.8)' : 'rgba(239, 68, 68, 0.8)'),
+                    borderColor: tabelAlpha.map(d => d.avg_alpha >= 0 ? 'rgb(5, 150, 105)' : 'rgb(220, 38, 38)'),
+                    borderWidth: 1
+                }]
+            },
+            options: {
+                indexAxis: 'y',
+                responsive: true,
+                maintainAspectRatio: false,
+                plugins: { legend: { display: false } }
+            }
+        });
+
+        // 2. Chart Akurasi
+        new Chart(document.getElementById('chartAkurasi'), {
+            type: 'bar',
+            data: {
+                labels: tabelEvaluasi.map(d => d.Tahap),
+                datasets: [{
+                    label: 'Akurasi (%)',
+                    data: tabelEvaluasi.map(d => d.Akurasi),
+                    backgroundColor: ['#3b82f6', '#3b82f6', '#3b82f6', '#3b82f6', '#8b5cf6', '#f59e0b'],
+                    borderRadius: 4
+                }]
+            },
+            options: {
+                responsive: true,
+                maintainAspectRatio: false,
+                scales: { y: { beginAtZero: true, max: 110 } },
+                plugins: { legend: { display: false } }
+            }
+        });
+
+        // 3. Chart Voting User (jika sudah submit form)
+        if (hasilPrediksi) {
+            const canvasVoting = document.getElementById('chartVotingUser');
+            if (canvasVoting) {
+                new Chart(canvasVoting, {
+                    type: 'bar',
+                    data: {
+                        labels: hasilPrediksi.labels,
+                        datasets: [{
+                            label: 'Skor Voting',
+                            data: hasilPrediksi.scores,
+                            backgroundColor: hasilPrediksi.scores.map(v => v > 0 ? 'rgba(239, 68, 68, 0.8)' : 'rgba(37, 99, 235, 0.8)'),
+                            borderWidth: 1
+                        }]
+                    },
+                    options: {
+                        indexAxis: 'y',
+                        responsive: true,
+                        maintainAspectRatio: false,
+                        plugins: {
+                            legend: { display: false },
+                            title: {
+                                display: true,
+                                text: 'Kontribusi Voting (+ Mendorong Churn | - Menahan Churn)'
+                            }
+                        }
+                    }
+                });
+            }
+        }
+    </script>
+</body>
+</html>
+</body>
+</html>
